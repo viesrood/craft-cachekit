@@ -140,7 +140,7 @@ class SnapshotService
         $missing = [];
 
         try {
-            foreach (Craft::$app->getSites()->getAllSites() as $site) {
+            foreach (Plugin::getInstance()->getCache()->sites() as $site) {
                 $result = $this->buildSite($site, $temporary);
                 $pages += $result['pages'];
                 $files += $result['files'];

@@ -23,6 +23,16 @@ class Settings extends Model
      */
     public array $sectionRules = [];
 
+    /**
+     * @var string[] Handles van sites die CacheKit volledig met rust laat:
+     * geen cache, geen opwarmen, geen verversen, niet in de noodkopie. Bedoeld
+     * voor een site die naast de publieke draait maar zelf niet publiek is,
+     * zoals een afgeschermde site in opbouw. Zonder deze uitsluiting telt elke
+     * loginredirect van zo'n site als mislukte pagina en haalt de noodkopie de
+     * foutgrens niet meer.
+     */
+    public array $excludedSites = [];
+
     public bool $warmAfterSave = true;
 
     public int $warmRequestTimeout = 30;
@@ -62,7 +72,7 @@ class Settings extends Model
         return [
             [['cachePath'], 'required'],
             [['warmRequestTimeout'], 'integer', 'min' => 1, 'max' => 300],
-            [['includedUriPatterns', 'excludedUriPatterns', 'sectionRules'], 'safe'],
+            [['includedUriPatterns', 'excludedUriPatterns', 'sectionRules', 'excludedSites'], 'safe'],
             [['snapshotPath', 'emergencyFlagPath'], 'string'],
             [['snapshotExtraUris', 'snapshotIncludeUriPatterns', 'emergencyBlockedPrefixes'], 'safe'],
             [['snapshotFollowSitemaps'], 'boolean'],

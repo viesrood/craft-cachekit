@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0 - 2026-11-19
+
+- New setting `excludedSites`: site handles CacheKit leaves alone entirely (no
+  caching, warming or refreshing, and not in the emergency snapshot). Meant
+  for a site that runs next to the public one without being public itself.
+  Without it every login redirect of such a site counted as a failed snapshot
+  page, and the nightly build tripped the failure limit.
+
 ## 1.1.1 - 2026-10-23
 
 - The snapshot path error names the web root it checked against and points to

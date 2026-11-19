@@ -62,6 +62,23 @@ php craft cachekit/cache/warm
 
 A wildcard spans multiple path segments. Query strings are never cached.
 
+## Multiple sites
+
+CacheKit handles every site in the install: each gets its own folder under the
+cache path, named after its host. A site that should be left alone entirely
+goes in `excludedSites` (site handles, on the settings screen or in the
+settings array):
+
+```php
+'excludedSites' => ['staging'],
+```
+
+An excluded site is never cached, warmed or refreshed and is not part of the
+emergency snapshot. Use it for a site that runs next to the public one without
+being public itself, such as a login-protected site under construction. Without
+it every login redirect counts as a failed snapshot page, and the build stops
+at the failure limit and keeps the old snapshot.
+
 ## CSRF on cached pages
 
 A CSRF token is specific to a single visitor and must never be stored

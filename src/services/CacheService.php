@@ -34,6 +34,41 @@ class CacheService
         return $path;
     }
 
+    /**
+     * De sites waar CacheKit zich mee bemoeit: alle sites behalve die in de
+     * instelling excludedSites. Elke lus over sites hoort hierlangs te gaan.
+     *
+     * @return \craft\models\Site[]
+     */
+    public function sites(): array
+    {
+        return array_values(array_filter(
+            Craft::$app->getSites()->getAllSites(),
+            fn($site) => !$this->isExcludedSite((int)$site->id),
+        ));
+    }
+
+    public function isExcludedSite(int $siteId): bool
+    {
+        $handles = [];
+        // Het instellingenscherm bewaart tabelrijen ({handle: ...}); een
+        // configbestand mag ook gewoon een lijst met handles geven.
+        foreach (Plugin::getInstance()->getSettings()->excludedSites as $handle) {
+            if (is_array($handle)) {
+                $handle = $handle['handle'] ?? '';
+            }
+            if (is_scalar($handle) && trim((string)$handle) !== '') {
+                $handles[] = trim((string)$handle);
+            }
+        }
+        if ($handles === []) {
+            return false;
+        }
+        $site = Craft::$app->getSites()->getSiteById($siteId, true);
+
+        return $site !== null && in_array($site->handle, $handles, true);
+    }
+
     public function getSitePath(int $siteId): string
     {
         $site = Craft::$app->getSites()->getSiteById($siteId, true);

@@ -42,6 +42,19 @@
     addRowLabel: 'Uitsluiting toevoegen'
 }) }}
 
+{% set siteRows = [] %}
+{% for handle in settings.excludedSites %}
+    {% set siteRows = siteRows|merge([{handle: handle is iterable ? (handle.handle ?? '') : handle}]) %}
+{% endfor %}
+{{ forms.editableTableField({
+    label: 'Uitgesloten sites',
+    instructions: 'Handles van sites die CacheKit volledig met rust laat: geen cache, geen opwarmen en niet in de noodkopie. Voor een site die niet publiek is, zoals een afgeschermde site in opbouw.',
+    name: 'excludedSites',
+    cols: {handle: {type: 'singleline', heading: 'Site-handle'}},
+    rows: siteRows,
+    addRowLabel: 'Site toevoegen'
+}) }}
+
 {{ forms.editableTableField({
     label: 'Verversregels per sectie',
     name: 'sectionRules',

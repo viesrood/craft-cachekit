@@ -16,7 +16,7 @@ class CacheController extends Controller
     {
         $patterns = Plugin::getInstance()->getCache()->parseTargets($targets);
         $count = 0;
-        foreach (Craft::$app->getSites()->getAllSites() as $site) {
+        foreach (Plugin::getInstance()->getCache()->sites() as $site) {
             $count += count(Plugin::getInstance()->getCache()->deletePatterns((int)$site->id, $patterns));
         }
         $this->stdout("$count gecachte pagina('s) verwijderd.\n");
@@ -26,7 +26,7 @@ class CacheController extends Controller
     public function actionRefresh(string $targets = '*'): int
     {
         $patterns = Plugin::getInstance()->getCache()->parseTargets($targets);
-        foreach (Craft::$app->getSites()->getAllSites() as $site) {
+        foreach (Plugin::getInstance()->getCache()->sites() as $site) {
             Plugin::getInstance()->getInvalidation()->queuePatterns((int)$site->id, $patterns);
         }
         Plugin::getInstance()->getInvalidation()->flush();
@@ -36,7 +36,7 @@ class CacheController extends Controller
 
     public function actionWarm(): int
     {
-        foreach (Craft::$app->getSites()->getAllSites() as $site) {
+        foreach (Plugin::getInstance()->getCache()->sites() as $site) {
             $uris = [];
             foreach (Plugin::getInstance()->getCache()->liveEntryUris((int)$site->id) as $uri) {
                 if (Plugin::getInstance()->getCache()->isCacheableUri($uri)) {

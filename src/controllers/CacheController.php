@@ -24,7 +24,7 @@ class CacheController extends Controller
                 Craft::$app->getRequest()->getBodyParam('targets', ''),
             );
             $count = 0;
-            foreach (Craft::$app->getSites()->getAllSites() as $site) {
+            foreach (Plugin::getInstance()->getCache()->sites() as $site) {
                 $count += count(Plugin::getInstance()->getCache()->deletePatterns((int)$site->id, $targets));
             }
             Craft::$app->getSession()->setNotice("$count gecachte pagina('s) verwijderd.");
@@ -45,7 +45,7 @@ class CacheController extends Controller
                 Craft::$app->getRequest()->getBodyParam('targets', ''),
             );
             $count = 0;
-            foreach (Craft::$app->getSites()->getAllSites() as $site) {
+            foreach (Plugin::getInstance()->getCache()->sites() as $site) {
                 $count += count(Plugin::getInstance()->getInvalidation()->queuePatterns((int)$site->id, $targets));
             }
             Plugin::getInstance()->getInvalidation()->flush();

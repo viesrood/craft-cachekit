@@ -30,6 +30,7 @@ class RequestService
             // Een template mag zich voor het snapshot anders gedragen (een
             // formulier uitzetten); die variant hoort nooit in de live cache.
             || SnapshotService::isSnapshotRequest()
+            || Plugin::getInstance()->getCache()->isExcludedSite((int)Craft::$app->getSites()->getCurrentSite()->id)
             || Craft::$app->getUser()->getIdentity() !== null
         ) {
             return false;

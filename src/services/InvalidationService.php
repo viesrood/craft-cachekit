@@ -64,6 +64,9 @@ class InvalidationService
         if (ElementHelper::isDraftOrRevision($entry) || !$entry->siteId) {
             return;
         }
+        if (Plugin::getInstance()->getCache()->isExcludedSite((int)$entry->siteId)) {
+            return;
+        }
 
         $rule = $this->ruleFor($entry);
         if ($rule === null) {
@@ -100,6 +103,9 @@ class InvalidationService
 
     public function queuePatterns(int $siteId, array $patterns): array
     {
+        if (Plugin::getInstance()->getCache()->isExcludedSite($siteId)) {
+            return [];
+        }
         $patterns = Plugin::getInstance()->getCache()->parseTargets($patterns);
         $deleted = Plugin::getInstance()->getCache()->deletePatterns($siteId, $patterns);
         $uris = array_values(array_unique(array_merge($deleted, $this->explicitTargets($patterns))));
