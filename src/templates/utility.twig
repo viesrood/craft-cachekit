@@ -30,13 +30,25 @@
     </form>
 {% endif %}
 
+{% if currentUser.can('cachekit:manage') %}
+    <hr>
+    <form method="post" class="utility">
+        {{ csrfInput() }}
+        {{ redirectInput('utilities/cachekit') }}
+        {{ actionInput('cachekit/cache/refresh-all') }}
+        <p class="light">Bouwt alle pagina’s opnieuw op. De huidige versies blijven zichtbaar tot de nieuwe klaar zijn, dus de site wordt niet trager. Gebruik dit als een wijziging overal doorwerkt.</p>
+        <button class="btn submit">Alles opnieuw opbouwen</button>
+    </form>
+{% endif %}
+
 {% if currentUser.can('cachekit:clearAll') %}
     <hr>
     <form method="post" class="utility">
         {{ csrfInput() }}
         {{ redirectInput('utilities/cachekit') }}
         {{ actionInput('cachekit/cache/clear-all') }}
-        <button class="btn formsubmit" data-confirm="Weet je zeker dat je de volledige paginacache wilt legen?">
+        <p class="light">Gooit alles direct weg en bouwt het daarna opnieuw op. Tot dat klaar is laden pagina’s trager. Alleen nodig als er iets in de cache staat dat direct weg moet.</p>
+        <button class="btn formsubmit" data-confirm="De volledige paginacache legen? Pagina’s laden trager tot alles opnieuw is opgebouwd. Gewoon verversen kan met ‘Alles opnieuw opbouwen’.">
             Alles legen
         </button>
     </form>

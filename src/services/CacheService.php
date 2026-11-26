@@ -84,10 +84,33 @@ class CacheService
         return $this->getBasePath() . '/' . $this->sanitizeHost($host);
     }
 
+    /**
+     * Het pad onder de gedecodeerde URI: Apache test `$1` gedecodeerd, dus
+     * een gecodeerde mapnaam (caf%C3%A9) zou nooit een hit opleveren.
+     * normalizeUri() houdt '..' en nulbytes buiten.
+     */
     public function getFilePath(int $siteId, string $uri): string
     {
+        return $this->buildFilePath($siteId, $uri, false);
+    }
+
+    /**
+     * Waar versies tot en met 1.2 een bestand neerzetten: met rawurlencode
+     * per segment. Alleen nog om zulke bestanden op te ruimen.
+     */
+    private function legacyFilePath(int $siteId, string $uri): string
+    {
+        return $this->buildFilePath($siteId, $uri, true);
+    }
+
+    private function buildFilePath(int $siteId, string $uri, bool $encoded): string
+    {
         $uri = $this->normalizeUri($uri);
-        $relative = $uri === '' ? '' : '/' . implode('/', array_map('rawurlencode', explode('/', $uri)));
+        $segments = $uri === '' ? [] : explode('/', $uri);
+        if ($encoded) {
+            $segments = array_map('rawurlencode', $segments);
+        }
+        $relative = $segments === [] ? '' : '/' . implode('/', $segments);
         $path = FileHelper::normalizePath($this->getSitePath($siteId) . $relative . '/index.html');
         $sitePath = $this->getSitePath($siteId) . '/';
 
@@ -135,20 +158,120 @@ class CacheService
         $patterns = array_values(array_unique(array_map([$this, 'normalizeTarget'], $patterns)));
         $deleted = [];
 
-        foreach ($this->listUris($siteId) as $uri) {
-            foreach ($patterns as $pattern) {
-                if ($this->matches($uri, $pattern)) {
-                    $file = $this->getFilePath($siteId, $uri);
-                    if (is_file($file) && @unlink($file)) {
-                        $deleted[] = $uri;
-                        $this->removeEmptyParents(dirname($file), $this->getSitePath($siteId));
+        // Exacte URI's direct verwijderen; alleen wildcards hebben een scan van
+        // de hele cachemap nodig. Een import van honderden entries scant zo
+        // niet honderden keren alles.
+        $wildcards = [];
+        foreach ($patterns as $pattern) {
+            if (str_contains($pattern, '*')) {
+                $wildcards[] = $pattern;
+            } elseif ($this->deleteUri($siteId, $pattern)) {
+                $deleted[] = $pattern;
+            }
+        }
+
+        if ($wildcards !== []) {
+            foreach ($this->listFiles($siteId) as $uri => $files) {
+                // Een numerieke URI ("2024") wordt als arraysleutel een int.
+                $uri = (string)$uri;
+                foreach ($wildcards as $pattern) {
+                    if ($this->matches($uri, $pattern)) {
+                        if ($this->unlinkFiles($siteId, $files)) {
+                            $deleted[] = $uri;
+                        }
+                        break;
                     }
-                    break;
                 }
             }
         }
 
         return array_values(array_unique($deleted));
+    }
+
+    /**
+     * Verwijdert de cache van één URI, ook een bestand onder de oude,
+     * gecodeerde mapnaam. Geeft true als er iets weg is gehaald.
+     */
+    public function deleteUri(int $siteId, string $uri): bool
+    {
+        $files = array_unique([$this->getFilePath($siteId, $uri), $this->legacyFilePath($siteId, $uri)]);
+        return $this->unlinkFiles($siteId, $files);
+    }
+
+    /**
+     * De gecachte URI's die op een van de patronen passen, zonder iets te
+     * verwijderen. Voor verversen op zijn plek.
+     *
+     * @param string[] $patterns
+     * @return string[]
+     */
+    public function matchingUris(int $siteId, array $patterns): array
+    {
+        $patterns = array_values(array_unique(array_map([$this, 'normalizeTarget'], $patterns)));
+        if ($patterns === []) {
+            return [];
+        }
+
+        $matched = [];
+        foreach ($this->listUris($siteId) as $uri) {
+            foreach ($patterns as $pattern) {
+                if ($this->matches($uri, $pattern)) {
+                    $matched[] = $uri;
+                    break;
+                }
+            }
+        }
+        return $matched;
+    }
+
+    /**
+     * Ouderdom van de gecachte versie in seconden, of null als die er niet is.
+     */
+    public function ageOf(int $siteId, string $uri): ?int
+    {
+        $file = $this->getFilePath($siteId, $uri);
+        if (!is_file($file)) {
+            $file = $this->legacyFilePath($siteId, $uri);
+        }
+        $modified = is_file($file) ? filemtime($file) : false;
+        return $modified === false ? null : max(0, time() - $modified);
+    }
+
+    /**
+     * Maximale leeftijd in seconden volgens de eerste passende regel, of null
+     * als er geen regel past (onbeperkt).
+     */
+    public function maxAgeFor(string $uri): ?int
+    {
+        foreach (Plugin::getInstance()->getSettings()->maxAgeRules as $rule) {
+            if (!is_array($rule)) {
+                continue;
+            }
+            $pattern = trim((string)($rule['uriPattern'] ?? ''));
+            $minutes = (int)($rule['maxAge'] ?? 0);
+            if ($pattern === '' || $minutes <= 0) {
+                continue;
+            }
+            if ($this->matchesAny($uri, [$pattern])) {
+                return $minutes * 60;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * @param string[] $files
+     */
+    private function unlinkFiles(int $siteId, array $files): bool
+    {
+        $removed = false;
+        foreach ($files as $file) {
+            if (is_file($file) && @unlink($file)) {
+                $removed = true;
+                $this->removeEmptyParents(dirname($file), $this->getSitePath($siteId));
+            }
+        }
+        return $removed;
     }
 
     public function clearAll(): void
@@ -166,20 +289,34 @@ class CacheService
      */
     public function listUris(int $siteId): array
     {
+        $uris = array_map('strval', array_keys($this->listFiles($siteId)));
+        sort($uris);
+        return $uris;
+    }
+
+    /**
+     * Gecachte URI's met de bestanden die erbij horen. Een URI kan twee
+     * bestanden hebben: een van vóór 1.3 onder een gecodeerde mapnaam en een
+     * nieuwe onder de gedecodeerde.
+     *
+     * @return array<string, string[]>
+     */
+    private function listFiles(int $siteId): array
+    {
         $sitePath = $this->getSitePath($siteId);
         if (!is_dir($sitePath)) {
             return [];
         }
 
-        $uris = [];
+        $files = [];
         foreach (FileHelper::findFiles($sitePath, ['only' => ['index.html']]) as $file) {
             $relative = trim(substr(FileHelper::normalizePath(dirname($file)), strlen($sitePath)), '/');
             $segments = $relative === '' ? [] : explode('/', $relative);
-            $uris[] = implode('/', array_map('rawurldecode', $segments));
+            $uri = implode('/', array_map('rawurldecode', $segments));
+            $files[$uri][] = $file;
         }
 
-        sort($uris);
-        return $uris;
+        return $files;
     }
 
     public function countAll(): int

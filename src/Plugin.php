@@ -7,7 +7,6 @@ namespace viesrood\cachekit;
 use Craft;
 use craft\base\Model;
 use craft\base\Plugin as BasePlugin;
-use craft\elements\Entry;
 use craft\events\ElementEvent;
 use craft\events\RegisterCacheOptionsEvent;
 use craft\events\RegisterComponentTypesEvent;
@@ -26,6 +25,7 @@ use viesrood\cachekit\services\SnapshotService;
 use viesrood\cachekit\utilities\CacheUtility;
 use viesrood\cachekit\variables\CacheKitVariable;
 use yii\base\Event;
+use yii\queue\Queue as BaseQueue;
 
 /**
  * @property-read CacheService $cache
@@ -67,6 +67,17 @@ class Plugin extends BasePlugin
         $this->registerClearCaches();
 
         Craft::$app->onAfterRequest(fn() => $this->getInvalidation()->flush());
+
+        // Een langlopende queue-worker (queue/listen) bereikt het einde van
+        // zijn request nooit; saves binnen een job (Feed Me, opnieuw opslaan)
+        // worden daarom na elke job ingepland.
+        $flushAfterJob = function(): void {
+            if ($this->getInvalidation()->hasPending()) {
+                $this->getInvalidation()->flush();
+            }
+        };
+        Event::on(BaseQueue::class, BaseQueue::EVENT_AFTER_EXEC, $flushAfterJob);
+        Event::on(BaseQueue::class, BaseQueue::EVENT_AFTER_ERROR, $flushAfterJob);
     }
 
     public function getCache(): CacheService
@@ -114,6 +125,7 @@ class Plugin extends BasePlugin
         return Craft::$app->getView()->renderTemplate('cachekit/settings', [
             'settings' => $this->getSettings(),
             'sectionOptions' => $sections,
+            'ruleTypes' => InvalidationService::RULE_TYPES,
         ]);
     }
 
@@ -136,19 +148,19 @@ class Plugin extends BasePlugin
     private function registerEntryInvalidation(): void
     {
         Event::on(Elements::class, Elements::EVENT_BEFORE_SAVE_ELEMENT, function(ElementEvent $event): void {
-            if ($event->element instanceof Entry) {
+            if (InvalidationService::supports($event->element)) {
                 $this->getInvalidation()->rememberOldUri($event->element);
             }
         });
 
         Event::on(Elements::class, Elements::EVENT_AFTER_SAVE_ELEMENT, function(ElementEvent $event): void {
-            if ($event->element instanceof Entry) {
+            if (InvalidationService::supports($event->element)) {
                 $this->getInvalidation()->invalidate($event->element);
             }
         });
 
         Event::on(Elements::class, Elements::EVENT_AFTER_DELETE_ELEMENT, function(ElementEvent $event): void {
-            if ($event->element instanceof Entry) {
+            if (InvalidationService::supports($event->element)) {
                 $this->getInvalidation()->invalidate($event->element, true);
             }
         });
@@ -179,10 +191,17 @@ class Plugin extends BasePlugin
     private function registerClearCaches(): void
     {
         Event::on(ClearCaches::class, ClearCaches::EVENT_REGISTER_CACHE_OPTIONS, function(RegisterCacheOptionsEvent $event): void {
+            // Opnieuw opbouwen in plaats van legen: "Caches wissen" (of
+            // clear-caches/all in een deployscript) mag de site niet koud
+            // achterlaten. De huidige pagina's blijven staan tot de nieuwe
+            // versie klaar is.
             $event->options[] = [
                 'key' => 'cachekit',
-                'label' => 'CacheKit paginacache',
-                'action' => fn() => $this->getCache()->clearAll(),
+                'label' => 'CacheKit paginacache (opnieuw opbouwen)',
+                'action' => function(): void {
+                    $this->getInvalidation()->refreshAll();
+                    $this->getInvalidation()->flush();
+                },
             ];
         });
     }

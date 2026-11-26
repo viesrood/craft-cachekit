@@ -58,9 +58,59 @@ URLs or wildcards. The same actions are available on the console:
 php craft cachekit/cache/clear 'articles/*'
 php craft cachekit/cache/refresh 'articles/*'
 php craft cachekit/cache/warm
+php craft cachekit/cache/refresh-all
 ```
 
 A wildcard spans multiple path segments. Query strings are never cached.
+
+**Refresh, don't clear.** A refresh re-renders pages in the queue while the
+current version keeps being served, so the site never gets slower. A clear
+removes files right away and every page is slow for its first visitor until
+the rebuild has caught up. Use "Alles opnieuw opbouwen" (or `refresh-all`
+after a deploy) for changes that show up everywhere; "Alles legen" is only for
+content that has to disappear immediately. Craft's own "Clear caches" utility
+and `clear-caches/all` rebuild the CacheKit cache instead of emptying it.
+
+Warming runs in queue jobs of `warmBatchSize` URIs (default 25), so make sure
+the queue runs.
+
+## What gets refreshed on a save
+
+- `sectionRules`: per section, whether the entry's own page is refreshed and
+  which extra URIs or wildcards (an overview, the homepage) go with it.
+- `elementRules`: the same for global sets (`globalSet`), category groups
+  (`categoryGroup`) and asset volumes (`volume`). A handle `*` matches every
+  set, group or volume of that type. A footer in a global set typically needs
+  `globalSet` / `*` / `*`.
+
+With `refreshInPlace` (on by default) the pages a rule hits through its
+patterns stay online until their new version is written. The saved element's
+own page is always removed immediately, because it may have been disabled or
+moved.
+
+## Pages that change over time
+
+Some pages change without anyone saving anything: an agenda that shows
+"upcoming" events, or an entry with a future post date or an expiry date. Add
+a cron:
+
+```cron
+*/10 * * * * php craft cachekit/cache/refresh-expired
+```
+
+It refreshes entries that went live or expired on their own since the previous
+run (with their section rules, as if they were saved), and every page older
+than its maximum age in `maxAgeRules`:
+
+```php
+'maxAgeRules' => [
+    ['uriPattern' => '/', 'maxAge' => 60],        // minutes
+    ['uriPattern' => 'agenda*', 'maxAge' => 60],
+],
+```
+
+The first matching rule wins; pages without a rule never expire. The command
+is silent on success; add `--report` to see what was scheduled.
 
 ## Multiple sites
 
@@ -82,7 +132,9 @@ at the failure limit and keeps the old snapshot.
 ## CSRF on cached pages
 
 A CSRF token is specific to a single visitor and must never be stored
-statically. In your forms, replace `csrfInput()` with:
+statically. CacheKit refuses to cache a page that contains a filled-in CSRF
+field and logs a warning; such a page is then rendered by Craft for every
+visitor. In your forms, replace `csrfInput()` with:
 
 ```twig
 {{ craft.cachekit.csrfInput() }}

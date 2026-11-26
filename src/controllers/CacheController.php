@@ -57,12 +57,35 @@ class CacheController extends Controller
         return $this->redirectToPostedUrl();
     }
 
+    public function actionRefreshAll(): Response
+    {
+        $this->requirePostRequest();
+        $this->requirePermission('cachekit:manage');
+
+        try {
+            $count = Plugin::getInstance()->getInvalidation()->refreshAll();
+            Plugin::getInstance()->getInvalidation()->flush();
+            Craft::$app->getSession()->setNotice("$count pagina('s) ingepland om opnieuw op te bouwen.");
+        } catch (Throwable $exception) {
+            Craft::$app->getSession()->setError($exception->getMessage());
+        }
+
+        return $this->redirectToPostedUrl();
+    }
+
     public function actionClearAll(): Response
     {
         $this->requirePostRequest();
         $this->requirePermission('cachekit:clearAll');
-        Plugin::getInstance()->getCache()->clearAll();
-        Craft::$app->getSession()->setNotice('De volledige CacheKit-cache is geleegd.');
+
+        try {
+            $count = Plugin::getInstance()->getInvalidation()->clearAllAndRebuild();
+            Plugin::getInstance()->getInvalidation()->flush();
+            Craft::$app->getSession()->setNotice("De volledige CacheKit-cache is geleegd; $count pagina('s) worden opnieuw opgebouwd.");
+        } catch (Throwable $exception) {
+            Craft::$app->getSession()->setError($exception->getMessage());
+        }
+
         return $this->redirectToPostedUrl();
     }
 

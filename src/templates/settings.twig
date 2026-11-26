@@ -67,6 +67,47 @@
     addRowLabel: 'Regel toevoegen'
 }) }}
 
+{% set ruleTypeOptions = [] %}
+{% for value, label in ruleTypes %}
+    {% set ruleTypeOptions = ruleTypeOptions|merge([{label: label, value: value}]) %}
+{% endfor %}
+{{ forms.editableTableField({
+    label: 'Verversregels voor globals, categorieën en assets',
+    instructions: 'Welke pagina’s opnieuw worden opgebouwd als een globale set, categorie of asset wordt opgeslagen. Handle * geldt voor alle sets, groepen of volumes van dat type. Voorbeeld: globale set *, patroon * (de footer staat overal).',
+    name: 'elementRules',
+    cols: {
+        type: {type: 'select', heading: 'Type', options: ruleTypeOptions},
+        handle: {type: 'singleline', heading: 'Handle'},
+        refreshSelf: {type: 'lightswitch', heading: 'Eigen pagina'},
+        uriPatterns: {type: 'singleline', heading: 'URI’s of wildcards'}
+    },
+    rows: settings.elementRules,
+    addRowLabel: 'Regel toevoegen'
+}) }}
+
+{{ forms.lightswitchField({
+    label: 'Verversen op de plek zelf',
+    instructions: 'Pagina’s die een regel via een patroon raakt, blijven zichtbaar tot de nieuwe versie klaar is in plaats van eerst te worden verwijderd. Vereist een draaiende queue. De eigen pagina van het opgeslagen element wordt altijd direct verwijderd.',
+    name: 'refreshInPlace',
+    on: settings.refreshInPlace
+}) }}
+
+{% set maxAgeRows = [] %}
+{% for rule in settings.maxAgeRules %}
+    {% set maxAgeRows = maxAgeRows|merge([{uriPattern: rule.uriPattern ?? '', maxAge: rule.maxAge ?? ''}]) %}
+{% endfor %}
+{{ forms.editableTableField({
+    label: 'Maximale leeftijd',
+    instructions: 'Voor pagina’s die met de tijd veranderen zonder dat iemand iets opslaat, zoals een agenda. De eerste regel die past telt. Vereist een cron met `php craft cachekit/cache/refresh-expired`.',
+    name: 'maxAgeRules',
+    cols: {
+        uriPattern: {type: 'singleline', heading: 'URI-patroon'},
+        maxAge: {type: 'number', heading: 'Minuten'}
+    },
+    rows: maxAgeRows,
+    addRowLabel: 'Regel toevoegen'
+}) }}
+
 {{ forms.lightswitchField({
     label: 'Na opslaan opnieuw opwarmen',
     name: 'warmAfterSave',
@@ -81,6 +122,16 @@
     min: 1,
     max: 300,
     unit: 'seconden'
+}) }}
+
+{{ forms.textField({
+    label: 'Pagina’s per opwarmjob',
+    instructions: 'Kleinere jobs blijven binnen de maximale looptijd van de queue.',
+    name: 'warmBatchSize',
+    value: settings.warmBatchSize,
+    type: 'number',
+    min: 1,
+    max: 500
 }) }}
 
 <hr>

@@ -12,6 +12,18 @@ use yii\console\ExitCode;
 
 class CacheController extends Controller
 {
+    /** Bij refresh-expired: meld wat er is ingepland. */
+    public bool $report = false;
+
+    public function options($actionID): array
+    {
+        $options = parent::options($actionID);
+        if ($actionID === 'refresh-expired') {
+            $options[] = 'report';
+        }
+        return $options;
+    }
+
     public function actionClear(string $targets = '*'): int
     {
         $patterns = Plugin::getInstance()->getCache()->parseTargets($targets);
@@ -47,6 +59,50 @@ class CacheController extends Controller
         }
         Plugin::getInstance()->getInvalidation()->flush();
         $this->stdout("Cacheopwarming ingepland.\n");
+        return ExitCode::OK;
+    }
+
+    /**
+     * Bouwt alles opnieuw op zonder iets weg te gooien: de huidige pagina's
+     * blijven geserveerd tot de nieuwe versie klaar is. Bedoeld na een deploy.
+     */
+    public function actionRefreshAll(): int
+    {
+        $count = Plugin::getInstance()->getInvalidation()->refreshAll();
+        Plugin::getInstance()->getInvalidation()->flush();
+        $this->stdout("$count pagina('s) ingepland om opnieuw op te bouwen.\n");
+        return ExitCode::OK;
+    }
+
+    /**
+     * Voor een cron (bijvoorbeeld elke 10 minuten). Ververst pagina's die
+     * ouder zijn dan hun maximale leeftijd (maxAgeRules) en entries die sinds
+     * de vorige run vanzelf live zijn gegaan of verlopen. Zwijgt bij succes.
+     */
+    public function actionRefreshExpired(): int
+    {
+        $invalidation = Plugin::getInstance()->getInvalidation();
+        $stateFile = Craft::getAlias('@storage') . '/cachekit/refresh-expired-last-run';
+
+        $now = new \DateTimeImmutable();
+        $last = is_file($stateFile) ? (int)trim((string)file_get_contents($stateFile)) : 0;
+        // Eerste run, of een onleesbare: één dag terugkijken is ruim genoeg.
+        $since = $last > 0 ? (new \DateTimeImmutable())->setTimestamp($last) : $now->modify('-1 day');
+
+        try {
+            $scheduled = $invalidation->invalidateScheduled($since, $now);
+            $expired = $invalidation->queueExpired();
+            $invalidation->flush();
+        } catch (Throwable $exception) {
+            $this->stderr('CacheKit refresh-expired mislukt: ' . $exception->getMessage() . "\n");
+            return ExitCode::UNSPECIFIED_ERROR;
+        }
+
+        \craft\helpers\FileHelper::writeToFile($stateFile, (string)$now->getTimestamp());
+
+        if ($this->report) {
+            $this->stdout("$scheduled geplande entr(y/ies) en $expired verlopen pagina('s) ingepland.\n");
+        }
         return ExitCode::OK;
     }
 

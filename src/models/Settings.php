@@ -33,9 +33,35 @@ class Settings extends Model
      */
     public array $excludedSites = [];
 
+    /**
+     * @var array<int, array{type?: string, handle?: string, refreshSelf?: bool|string|int, uriPatterns?: string|array}>
+     * Verversregels voor andere elementen dan entries: globale sets
+     * (type globalSet), categorieën (categoryGroup) en assets (volume). Een
+     * handle '*' geldt voor alle sets, groepen of volumes van dat type.
+     */
+    public array $elementRules = [];
+
+    /**
+     * Pagina's die een regel via een patroon raakt, blijven staan tot de
+     * nieuwe versie klaar is, in plaats van eerst te worden verwijderd. Zo
+     * wordt de site na een save nooit koud. De eigen URI van het opgeslagen
+     * element wordt altijd direct verwijderd.
+     */
+    public bool $refreshInPlace = true;
+
+    /**
+     * @var array<int, array{uriPattern?: string, maxAge?: int|string}>
+     * Maximale leeftijd in minuten per URI-patroon. De eerste regel die past
+     * telt. `cachekit/cache/refresh-expired` ververst wat ouder is.
+     */
+    public array $maxAgeRules = [];
+
     public bool $warmAfterSave = true;
 
     public int $warmRequestTimeout = 30;
+
+    /** Aantal URI's per opwarmjob, zodat een job binnen zijn TTR blijft. */
+    public int $warmBatchSize = 25;
 
     /**
      * Map voor de noodkopie van de site. Moet onder de webroot liggen, want
@@ -72,7 +98,9 @@ class Settings extends Model
         return [
             [['cachePath'], 'required'],
             [['warmRequestTimeout'], 'integer', 'min' => 1, 'max' => 300],
-            [['includedUriPatterns', 'excludedUriPatterns', 'sectionRules', 'excludedSites'], 'safe'],
+            [['warmBatchSize'], 'integer', 'min' => 1, 'max' => 500],
+            [['refreshInPlace'], 'boolean'],
+            [['includedUriPatterns', 'excludedUriPatterns', 'sectionRules', 'elementRules', 'maxAgeRules', 'excludedSites'], 'safe'],
             [['snapshotPath', 'emergencyFlagPath'], 'string'],
             [['snapshotExtraUris', 'snapshotIncludeUriPatterns', 'emergencyBlockedPrefixes'], 'safe'],
             [['snapshotFollowSitemaps'], 'boolean'],
